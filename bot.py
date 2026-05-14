@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -27,6 +28,11 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 KIMI_MODEL = os.getenv("KIMI_MODEL", "moonshotai/kimi-k2.5").strip()
 OPENROUTER_AUDIO_MODEL = os.getenv("OPENROUTER_AUDIO_MODEL", "google/gemini-2.5-flash").strip()
 OPENROUTER_STT_MODEL = os.getenv("OPENROUTER_STT_MODEL", "openai/whisper-large-v3").strip()
+ENABLE_OPENROUTER_STT_FALLBACK = os.getenv("ENABLE_OPENROUTER_STT_FALLBACK", "false").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
 
 ALLOWED_USER_IDS = {
     int(user_id.strip())
@@ -124,7 +130,29 @@ def ask_kimi(content_format: str, user_text: str) -> str:
     return data["choices"][0]["message"]["content"].strip()
 
 
-def transcribe_audio_with_openrouter_chat(path: Path) -> str:
+def convert_audio_to_wav(input_path: Path) -> Path:
+    output_path = input_path.with_suffix(".wav")
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(input_path),
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            str(output_path),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    return output_path
+
+
+def transcribe_audio_with_openrouter_chat(path: Path, audio_format: str) -> str:
     audio_base64 = base64.b64encode(path.read_bytes()).decode("ascii")
     response = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
@@ -151,7 +179,7 @@ def transcribe_audio_with_openrouter_chat(path: Path) -> str:
                             "type": "input_audio",
                             "input_audio": {
                                 "data": audio_base64,
-                                "format": "ogg",
+                                "format": audio_format,
                             },
                         },
                     ],
@@ -197,13 +225,23 @@ def transcribe_audio_with_openrouter_stt(path: Path) -> str:
 
 
 def transcribe_audio(path: Path) -> str:
+    primary_error = None
     try:
-        text = transcribe_audio_with_openrouter_chat(path)
+        wav_path = convert_audio_to_wav(path)
+        text = transcribe_audio_with_openrouter_chat(wav_path, "wav")
         if text:
             return text
-    except Exception:
-        pass
-    return transcribe_audio_with_openrouter_stt(path)
+    except Exception as exc:
+        primary_error = exc
+
+    if ENABLE_OPENROUTER_STT_FALLBACK:
+        return transcribe_audio_with_openrouter_stt(path)
+
+    raise RuntimeError(
+        "Не получилось расшифровать голос через Gemini audio. "
+        "Fallback OpenRouter STT выключен, потому что он может требовать оплату. "
+        f"Подробность: {primary_error}"
+    )
 
 
 async def send_long_message(update: Update, text: str) -> None:
@@ -238,7 +276,8 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         f"Формат: {FORMAT_LABELS[content_format]}\n"
         f"Модель: {KIMI_MODEL}\n"
-        f"Голосовые: OpenRouter audio ({OPENROUTER_AUDIO_MODEL}), fallback STT ({OPENROUTER_STT_MODEL})",
+        f"Голосовые: OpenRouter audio ({OPENROUTER_AUDIO_MODEL}), "
+        f"fallback STT: {'включен' if ENABLE_OPENROUTER_STT_FALLBACK else 'выключен'}",
         reply_markup=format_keyboard(),
     )
 

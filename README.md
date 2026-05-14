@@ -40,9 +40,12 @@ ALLOWED_TELEGRAM_USER_IDS=123456789
 ```env
 OPENROUTER_AUDIO_MODEL=google/gemini-2.5-flash
 OPENROUTER_STT_MODEL=openai/whisper-large-v3
+ENABLE_OPENROUTER_STT_FALLBACK=false
 ```
 
-Если Gemini audio input недоступен на тарифе или временно не принимает формат Telegram voice, бот автоматически использует OpenRouter Speech-to-Text. Отдельный Google/OpenAI ключ для голосовых не нужен.
+Telegram voice конвертируется в WAV через `ffmpeg`, чтобы Gemini audio input принимал файл стабильнее.
+
+Если включить `ENABLE_OPENROUTER_STT_FALLBACK=true`, бот сможет использовать OpenRouter Speech-to-Text. Этот endpoint может вернуть `402 Payment Required`, если на OpenRouter нет подходящего баланса/оплаты.
 
 ## Запуск в облаке
 
@@ -54,6 +57,7 @@ OPENROUTER_API_KEY=...
 KIMI_MODEL=moonshotai/kimi-k2.5
 OPENROUTER_AUDIO_MODEL=google/gemini-2.5-flash
 OPENROUTER_STT_MODEL=openai/whisper-large-v3
+ENABLE_OPENROUTER_STT_FALLBACK=false
 ALLOWED_TELEGRAM_USER_IDS=
 ```
 
