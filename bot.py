@@ -26,7 +26,11 @@ load_dotenv()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 KIMI_MODEL = os.getenv("KIMI_MODEL", "moonshotai/kimi-k2.5").strip()
-OPENROUTER_AUDIO_MODEL = os.getenv("OPENROUTER_AUDIO_MODEL", "google/gemini-2.5-flash").strip()
+FALLBACK_TEXT_MODEL = os.getenv("FALLBACK_TEXT_MODEL", "openrouter/owl-alpha").strip()
+OPENROUTER_AUDIO_MODEL = os.getenv(
+    "OPENROUTER_AUDIO_MODEL",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+).strip()
 OPENROUTER_STT_MODEL = os.getenv("OPENROUTER_STT_MODEL", "openai/whisper-large-v3").strip()
 ENABLE_OPENROUTER_STT_FALLBACK = os.getenv("ENABLE_OPENROUTER_STT_FALLBACK", "false").strip().lower() in {
     "1",
@@ -108,7 +112,7 @@ def build_messages(content_format: str, user_text: str) -> list[dict[str, str]]:
     ]
 
 
-def ask_kimi(content_format: str, user_text: str) -> str:
+def ask_openrouter_chat(model: str, content_format: str, user_text: str) -> str:
     response = requests.post(
         "https://openrouter.ai/api/v1/chat/completions",
         headers={
@@ -118,7 +122,7 @@ def ask_kimi(content_format: str, user_text: str) -> str:
             "X-Title": "Telegram Content Assistant",
         },
         json={
-            "model": KIMI_MODEL,
+            "model": model,
             "messages": build_messages(content_format, user_text),
             "temperature": 0.75,
             "max_tokens": 3500,
@@ -128,6 +132,21 @@ def ask_kimi(content_format: str, user_text: str) -> str:
     response.raise_for_status()
     data = response.json()
     return data["choices"][0]["message"]["content"].strip()
+
+
+def ask_kimi(content_format: str, user_text: str) -> str:
+    try:
+        return ask_openrouter_chat(KIMI_MODEL, content_format, user_text)
+    except requests.HTTPError as exc:
+        response = exc.response
+        if response is not None and response.status_code == 402 and FALLBACK_TEXT_MODEL:
+            fallback_result = ask_openrouter_chat(FALLBACK_TEXT_MODEL, content_format, user_text)
+            return (
+                f"Основная модель {KIMI_MODEL} сейчас недоступна из-за оплаты OpenRouter, "
+                f"поэтому я использовала запасную модель {FALLBACK_TEXT_MODEL}.\n\n"
+                f"{fallback_result}"
+            )
+        raise
 
 
 def convert_audio_to_wav(input_path: Path) -> Path:
@@ -276,6 +295,7 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         f"Формат: {FORMAT_LABELS[content_format]}\n"
         f"Модель: {KIMI_MODEL}\n"
+        f"Запасная текстовая модель: {FALLBACK_TEXT_MODEL}\n"
         f"Голосовые: OpenRouter audio ({OPENROUTER_AUDIO_MODEL}), "
         f"fallback STT: {'включен' if ENABLE_OPENROUTER_STT_FALLBACK else 'выключен'}",
         reply_markup=format_keyboard(),

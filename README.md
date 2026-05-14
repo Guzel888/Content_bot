@@ -35,10 +35,10 @@ ALLOWED_TELEGRAM_USER_IDS=123456789
 
 ## Голосовые сообщения
 
-Для расшифровки voice-сообщений сначала используется Gemini Flash через OpenRouter audio input:
+Для расшифровки voice-сообщений используется OpenRouter audio input:
 
 ```env
-OPENROUTER_AUDIO_MODEL=google/gemini-2.5-flash
+OPENROUTER_AUDIO_MODEL=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
 OPENROUTER_STT_MODEL=openai/whisper-large-v3
 ENABLE_OPENROUTER_STT_FALLBACK=false
 ```
@@ -55,7 +55,8 @@ Telegram voice конвертируется в WAV через `ffmpeg`, чтоб
 TELEGRAM_BOT_TOKEN=...
 OPENROUTER_API_KEY=...
 KIMI_MODEL=moonshotai/kimi-k2.5
-OPENROUTER_AUDIO_MODEL=google/gemini-2.5-flash
+FALLBACK_TEXT_MODEL=openrouter/owl-alpha
+OPENROUTER_AUDIO_MODEL=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
 OPENROUTER_STT_MODEL=openai/whisper-large-v3
 ENABLE_OPENROUTER_STT_FALLBACK=false
 ALLOWED_TELEGRAM_USER_IDS=
