@@ -86,6 +86,14 @@ def format_keyboard() -> InlineKeyboardMarkup:
             InlineKeyboardButton("Reels", callback_data="format:reels"),
             InlineKeyboardButton("Переделать", callback_data="format:rewrite"),
         ],
+        [
+            InlineKeyboardButton("Хуки", callback_data="format:hooks"),
+            InlineKeyboardButton("Байты", callback_data="format:bait"),
+        ],
+        [
+            InlineKeyboardButton("Идеи", callback_data="format:ideas"),
+            InlineKeyboardButton("План", callback_data="format:contentplan"),
+        ],
     ]
     return InlineKeyboardMarkup(rows)
 
@@ -387,7 +395,24 @@ def main() -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("whoami", whoami))
     app.add_handler(CommandHandler("status", status))
-    app.add_handler(CommandHandler(["threads", "telegram", "instagram", "insta", "carousel", "reels", "rewrite"], command_format))
+    app.add_handler(
+        CommandHandler(
+            [
+                "threads",
+                "telegram",
+                "instagram",
+                "insta",
+                "carousel",
+                "reels",
+                "rewrite",
+                "hooks",
+                "bait",
+                "ideas",
+                "contentplan",
+            ],
+            command_format,
+        )
+    )
     app.add_handler(CallbackQueryHandler(select_format, pattern=r"^format:"))
     app.add_handler(MessageHandler(filters.VOICE, handle_voice))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.ALL, handle_photo_or_document))
